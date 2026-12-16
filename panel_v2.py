@@ -13,6 +13,7 @@ from fastapi import Request
 import logstore
 import novu
 import tools
+import cloudflare
 import omnivoice_tts
 import gpu
 
@@ -1146,7 +1147,7 @@ def index_page():
             ui.html('<div class="sb-brand"><div class="brand-logo">🛡</div><div><span>Solare 面板</span><small>CONTAINER CONSOLE</small></div></div>', sanitize=False)
             with ui.element("div").classes("sb-nav"):
                 nav_btns = {}
-                NAV = [("home", "home", "资源总览"), ("term", "terminal", "Web 终端"), ("file", "folder_open", "文件管理"), ("logs", "article", "日志中心"), ("notify", "notifications", "通知中心"), ("tools", "handyman", "工具箱"), ("gpu", "developer_board", "算力卡"), ("sandbox", "cloud_queue", "沙盒"), ("serve", "hub", "平台外链"), ("sec", "verified_user", "安全设置")]
+                NAV = [("home", "home", "资源总览"), ("term", "terminal", "Web 终端"), ("file", "folder_open", "文件管理"), ("logs", "article", "日志中心"), ("notify", "notifications", "通知中心"), ("tools", "handyman", "工具箱"), ("gpu", "developer_board", "算力卡"), ("sandbox", "cloud_queue", "沙盒"), ("serve", "hub", "平台外链"), ("cf", "cloud", "Cloudflare"), ("sec", "verified_user", "安全设置")]
                 for key, icon, label in NAV:
                     nav_btns[key] = ui.button(label, icon=icon).props("flat no-caps align=left").classes("nav-btn")
             ui.html('<div class="sb-foot">版本 <b>v2.0</b> · NiceGUI<br>隧道 <b>panel.caiyun.work</b></div>', sanitize=False)
@@ -1241,13 +1242,15 @@ def index_page():
                     render_sandbox()
                 elif v == "serve":
                     render_services()
+                elif v == "cf":
+                    render_cloudflare()
                 elif v == "sec":
                     render_security()
 
             with ui.element("main").classes("content"):
                 view_area()
 
-    TITLES = {"home": "资源总览", "term": "Web 终端", "file": "文件管理", "logs": "日志中心", "notify": "通知中心", "tools": "工具箱", "gpu": "算力卡", "sandbox": "沙盒", "serve": "平台外链", "sec": "安全设置"}
+    TITLES = {"home": "资源总览", "term": "Web 终端", "file": "文件管理", "logs": "日志中心", "notify": "通知中心", "tools": "工具箱", "gpu": "算力卡", "sandbox": "沙盒", "serve": "平台外链", "cf": "Cloudflare", "sec": "安全设置"}
 
     def switch(v):
         state["view"] = v
@@ -3687,6 +3690,172 @@ def index_page():
             f'<div class="panel-body"><div style="display:grid;gap:8px">{fr_rows}</div>'
             f'<div class="tool-tip" style="margin:10px 0 0">主机清单来自 talay.cc.cd 区域的 edgessh Worker（D1 加密存储，共 5 台；面板已接入 4 台：法国 lxi2 / LXI、荷兰 Altare、中国香港 f4h4g）。法国两台均指向 panel.lxi.be 的 Webmin 服务器，有效期余 6 个月以上。SSH 凭据留在 EdgeSSH 保险箱内，点击「在 EdgeSSH 连接」用 GitHub 管理员账号一键打开终端。</div></div></div>')
         ui.html(f'<div class="page-head"><div><h1>平台外链</h1><p>外链备用 · 仅注册 / 充值 / 发票 / 桌面 VNC 等面板无法代理的账号操作；日常管理用「资源总览 / Web 终端 / 沙盒 / 工具箱」· EdgeSSH 服务器</p></div></div>{frpanel}{wpanel}<div class="svc-grid">{cards}</div>', sanitize=False)
+
+
+    # ======================================================== Cloudflare view
+    def render_cloudflare():
+        """Cloudflare 多账号管理：读取 ~/.config/cloudflare/accounts.ini，调 API 拉真实数据。"""
+        cf_state = {"ov": None, "busy": False}
+        acc_names = [a["name"] for a in cloudflare.ACCOUNTS]
+
+        ui.html('<div class="page-head"><div><h1>Cloudflare</h1><p>多账号统一管理 · 数据源 <code style="color:#9fd3ff">~/.config/cloudflare/accounts.ini</code>（600 权限，不随代码提交）· zones / DNS / Workers / R2 / D1 实时读取 · 令牌不回显</p></div></div>', sanitize=False)
+
+        @ui.refreshable
+        def cf_area():
+            if not acc_names:
+                ui.html('<div class="panel"><div class="panel-body" style="color:#fca5a5">未找到 accounts.ini 或文件为空。请在容器内放置 <code>~/.config/cloudflare/accounts.ini</code>。</div></div>', sanitize=False)
+                return
+            ov = cf_state["ov"]
+            # 汇总 KPI
+            if ov:
+                tot_zones = sum((x.get("zones") or 0) for x in ov)
+                tot_ws = sum((x.get("workers") or 0) for x in ov)
+                tot_r2 = sum((x.get("r2_buckets") or 0) for x in ov)
+                tot_d1 = sum((x.get("d1_databases") or 0) for x in ov)
+                kpis = (f'<div class="kpis">'
+                        f'<div class="kpi"><div class="kl">账号</div><div class="kv">{len(ov)}</div></div>'
+                        f'<div class="kpi"><div class="kl">域名 Zones</div><div class="kv">{tot_zones}</div></div>'
+                        f'<div class="kpi"><div class="kl">Workers</div><div class="kv">{tot_ws}</div></div>'
+                        f'<div class="kpi"><div class="kl">R2 存储桶</div><div class="kv">{tot_r2}</div></div>'
+                        f'<div class="kpi"><div class="kl">D1 数据库</div><div class="kv">{tot_d1}</div></div>'
+                        f'</div>')
+            else:
+                kpis = ''
+            # 账号卡片
+            cards = ""
+            for x in (ov or []):
+                if not x.get("ok"):
+                    cards += (f'<div class="acct-card" style="--ac:#f87171"><div class="an">{esc(x.get("name") or "")}</div>'
+                              f'<div class="tool-tip" style="color:#fca5a5;margin-top:8px">读取失败：{esc(x.get("error") or "未知")}</div></div>')
+                    continue
+                a = cloudflare._acc(x["name"]) or {}
+                m = cloudflare.mask_account(a)
+                badge = '<span style="color:#5fe59b;font-size:11px">● 已接入</span>'
+                cards += (f'<div class="acct-card" style="--ac:#f6821f">'
+                          f'<div class="an">{esc(x["name"])} {badge}</div>'
+                          f'<div class="am">{esc(x.get("email") or "—")}</div>'
+                          f'<div class="aid" style="font-family:ui-monospace,monospace;font-size:11px;color:#7f93ab">{esc(x.get("account_id") or "")}</div>'
+                          f'<div class="alloc-row" style="margin-top:10px">'
+                          f'<div>Zones <b>{x.get("zones",0)}</b> · Workers <b>{x.get("workers",0)}</b> · R2 <b>{x.get("r2_buckets",0)}</b> · D1 <b>{x.get("d1_databases",0)}</b></div>'
+                          f'<div style="color:#62748c;font-size:11px">令牌 {esc(m.get("token",""))}{(" · R2 S3 已配" if m.get("has_r2") else "")}</div>'
+                          f'{(("<div style=color:#8aa0b8;font-size:11px;margin-top:4px>"+esc(x.get("note") or "")+"</div>") if x.get("note") else "")}'
+                          f'</div></div>')
+            ui.html(kpis + f'<div class="acct-grid">{cards}</div>', sanitize=False)
+
+            # 明细：选中账号的 zones 与 DNS
+            sel = cf_state.get("sel")
+            if sel and ov:
+                ui.html(f'<div style="margin:16px 0 8px;font-size:14px;color:#e7edf5;font-weight:600">📁 {esc(sel)} · 域名与 DNS</div>', sanitize=False)
+                zones = cf_state.get("zones", [])
+                if not zones:
+                    ui.html('<div class="tool-tip">该账号暂无域名或读取失败。</div>', sanitize=False)
+                for z in zones:
+                    zid = z.get("id"); paused = z.get("paused")
+                    zcol = "#fbbf24" if paused else ("#5fe59b" if z.get("status") == "active" else "#f87171")
+                    ns = ", ".join((z.get("ns") or [])[:2])
+                    with ui.element("div").style("border:1px solid #1e2b3d;border-radius:12px;background:#0f1723;padding:12px 14px;margin-bottom:10px"):
+                        ui.html(f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+                                f'<span style="color:{zcol};font-size:12px">● {esc(z.get("status") or "")}</span>'
+                                f'<b style="color:#e7edf5;font-size:14px">{esc(z.get("name") or "")}</b>'
+                                f'<span style="color:#62748c;font-size:11px">{esc(z.get("plan") or "")} · NS {esc(ns)}</span>'
+                                f'</div>', sanitize=False)
+                        with ui.element("div").classes("flex items-center gap-2").style("margin-top:8px"):
+                            ui.button("查看 DNS", icon="dns", on_click=lambda zid=zid: show_dns(sel, zid)).props("flat no-caps dense").classes("ghost-btn")
+                            ui.button("清缓存", icon="delete_sweep", on_click=lambda zid=zid: do_purge(sel, zid)).props("flat no-caps dense").classes("ghost-btn")
+                            ui.link("打开控制台 ↗", f"https://dash.cloudflare.com/{cloudflare._acc(sel).get('account_id','')}/", new_tab=True).classes("tool-link").style("font-size:12px;color:#60a5fa")
+
+        async def load_all():
+            cf_state["ov"] = None
+            cf_area.refresh()
+            def _load():
+                return cloudflare.all_overview(True)
+            cf_state["ov"] = await run.io_bound(_load)
+            cf_area.refresh()
+
+        def pick_account(name):
+            cf_state["sel"] = name
+            cf_state["zones"] = None
+            view_area.refresh()
+            def _z():
+                return cloudflare.zones(name)
+            ui.timer(0.05, lambda: None, once=True)  # noop
+            async def _laz():
+                cf_state["zones"] = await run.io_bound(_z)
+                cf_area.refresh()
+            # 直接调度
+            ui.timer(0.1, _laz, once=True)
+
+        async def show_dns(name, zid):
+            def _d():
+                return cloudflare.dns_records(name, zid)
+            recs = await run.io_bound(_d)
+            with ui.dialog() as dlg, ui.card().style("background:#101825;border:1px solid #24344b;border-radius:14px;min-width:680px;max-width:92vw;max-height:86vh"):
+                ui.html(f'<div style="font-size:15px;color:#e7edf5;font-weight:600;margin-bottom:6px">DNS 记录 · {esc(name)}</div>'
+                        f'<div style="font-family:ui-monospace,monospace;font-size:11px;color:#7f93ab;margin-bottom:10px">{esc(zid)}</div>', sanitize=False)
+                rows = "".join(
+                    f'<div style="display:flex;gap:10px;padding:7px 4px;border-bottom:1px solid #1e2b3d;font-size:12px;align-items:center">'
+                    f'<span style="color:#9fd3ff;width:52px">{esc(r.get("type") or "")}</span>'
+                    f'<span style="color:#e7edf5;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{esc(r.get("name") or "")}</span>'
+                    f'<span style="color:#8aa0b8;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{esc(r.get("content") or "")}</span>'
+                    f'<span style="color:#62748c;width:70px">TTL {esc(str(r.get("ttl")))}</span>'
+                    f'<span style="color:{"#5fe59b" if r.get("proxied") else "#62748c"};width:60px">{"代理" if r.get("proxied") else "直连"}</span>'
+                    f'</div>' for r in recs)
+                ui.html(f'<div style="max-height:46vh;overflow:auto">{rows or "<div style=color:#62748c>暂无记录</div>"}</div>', sanitize=False)
+                # 添加记录表单
+                ui.html('<div style="font-size:13px;color:#cfdaea;margin-top:12px;font-weight:600">＋ 添加记录</div>', sanitize=False)
+                with ui.row().classes("items-center gap-2"):
+                    typ = ui.select(["A", "AAAA", "CNAME", "MX", "TXT", "NS"], value="A").props("dark outlined dense").classes("w-24")
+                    nm = ui.input("名称").props("dark outlined dense").classes("w-40")
+                    ct = ui.input("内容").props("dark outlined dense").classes("w-48")
+                    prox = ui.checkbox("代理").props("dark dense")
+                async def do_add():
+                    if not (nm.value and ct.value):
+                        ui.notify("名称和内容必填", type="warning", position="bottom-right"); return
+                    res = await run.io_bound(cloudflare.dns_add, name, zid, typ.value, nm.value, ct.value, 1, prox.value)
+                    if res.get("ok"):
+                        logstore.add("Cloudflare", "INFO", f"{name}/{zid} 新增 DNS {typ.value} {nm.value} → {ct.value}")
+                        ui.notify("已添加", type="positive", position="bottom-right"); dlg.close(); show_dns(name, zid)
+                    else:
+                        ui.notify(f"失败：{res.get('error')}", type="negative", position="bottom-right")
+                ui.button("添加", icon="add", on_click=do_add).props("unelevated no-caps dense").classes("btn-green")
+                ui.button("关闭", on_click=dlg.close).props("flat no-caps dense").classes("ghost-btn")
+            await dlg
+
+        async def do_purge(name, zid):
+            with ui.dialog() as confirm, ui.card().style("background:#101825;border:1px solid #3a2a2a;border-radius:12px"):
+                ui.label(f"确认清除 {name} 该域名的全部缓存？")
+                with ui.row():
+                    async def yes():
+                        res = await run.io_bound(cloudflare.purge_cache, name, zid)
+                        confirm.close()
+                        if res.get("ok"):
+                            logstore.add("Cloudflare", "INFO", f"{name}/{zid} 清除缓存")
+                            ui.notify("缓存已清除", type="positive", position="bottom-right")
+                        else:
+                            ui.notify(f"失败：{res.get('error')}", type="negative", position="bottom-right")
+                    ui.button("确认", on_click=yes).props("unelevated no-caps dense").classes("btn-green")
+                    ui.button("取消", on_click=confirm.close).props("flat no-caps dense").classes("ghost-btn")
+            await confirm
+
+        with ui.element("div").classes("panel").style("margin-bottom:14px"):
+            with ui.element("div").classes("panel-head"):
+                ui.html('<div class="ttl">Cloudflare 账户<span style="color:var(--mut);font-weight:400;font-size:12px;margin-left:6px">5 个账号 · 凭据本地加密存放</span></div>', sanitize=False)
+                with ui.element("div").classes("flex items-center gap-2"):
+                    sel = ui.select({n: n for n in acc_names}, value=acc_names[0] if acc_names else None, label="选择账号").props("dark outlined dense options-dense").classes("w-40")
+                    ui.button("加载数据", icon="refresh", on_click=load_all).props("unelevated no-caps dense").classes("btn-green")
+                    ui.button("查看该账号域名", icon="dns", on_click=lambda: pick_account(sel.value)).props("flat no-caps dense").classes("ghost-btn")
+                    def verify():
+                        async def _v():
+                            r = await run.io_bound(cloudflare.verify_token, sel.value)
+                            ui.notify(f"{sel.value}: {r.get('status') or r.get('error')}", type="positive" if r.get("ok") else "negative", position="bottom-right")
+                        return _v()
+                    ui.button("验证令牌", icon="verified_user", on_click=verify).props("flat no-caps dense").classes("ghost-btn")
+            with ui.element("div").classes("panel-body"):
+                cf_area()
+
+        # 首次自动加载
+        ui.timer(0.1, load_all, once=True)
+
 
     # ======================================================== security view
     def render_security():
