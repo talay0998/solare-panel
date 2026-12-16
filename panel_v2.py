@@ -44,6 +44,8 @@ ACCOUNTS = [
      "quota": {"cpu": 100, "ram": 5120, "disk": 25600, "slots": 2}},
     {"id": "alimjan580", "email": "talayweb@qq.com", "plan": "Dawn", "color": "#a78bfa",
      "quota": {"cpu": 100, "ram": 5120, "disk": 25600, "slots": 2}},
+    {"id": "new", "email": "a16699944436@hotmail.com", "plan": "Dawn", "color": "#f472b6",
+     "quota": {"cpu": 100, "ram": 5120, "disk": 25600, "slots": 2}},
 ]
 
 SERVERS = {
@@ -56,7 +58,10 @@ SERVERS = {
                  "link": "http://164.152.123.74:25814"},
     "dabde396": {"name": "deepseek-harness", "account": "alimjan580", "sw": "Node.js",
                  "node": "Amsterdam 02", "addr": "—",
-                 "cpu": None, "ram": None, "disk": None, "local": False},
+                 "cpu": 100, "ram": 4608, "disk": 20480, "local": False},
+    "669fdf0d": {"name": "solar-talay", "account": "new", "sw": "Python",
+                 "node": "Solare", "addr": "164.152.123.70:26873",
+                 "cpu": 55, "ram": 2432, "disk": 12288, "local": False},
 }
 
 EXTERNAL = [
@@ -891,10 +896,10 @@ def build_home_html():
     cf = cloudflared_up()
     online = sum(1 for _ in SERVERS)
     kpis = (
-        f'<div class="kpi"><div class="kl"><span>账号</span><span>💠</span></div><div class="kv">3<small>个</small></div>'
-        f'<div class="ks">kscaiyun / alimjan581 / alimjan580</div></div>'
+        f'<div class="kpi"><div class="kl"><span>账号</span><span>💠</span></div><div class="kv">{len(ACCOUNTS)}<small>个</small></div>'
+        f'<div class="ks">{" / ".join(a["id"] for a in ACCOUNTS)}</div></div>'
         f'<div class="kpi"><div class="kl"><span>容器</span><span>📦</span></div><div class="kv">{online}<small>台运行中</small></div>'
-        f'<div class="ks">tidal-current · opencode · deepseek-harness</div></div>'
+        f'<div class="ks">{" · ".join(s["name"] for s in SERVERS.values())}</div></div>'
         f'<div class="kpi"><div class="kl"><span>本机 CPU</span><span>⚡</span></div><div class="kv">{cpu}<small>%</small></div>'
         f'<div class="ks">内存 {round(100*mu/mt,1) if mt else 0}% · 磁盘 {round(100*du/dt,1) if dt else 0}%</div></div>'
         f'<div class="kpi"><div class="kl"><span>本机运行时长</span><span>⏱</span></div><div class="kv" style="font-size:19px;margin-top:8px">{fmt_uptime(up)}</div>'
@@ -946,7 +951,7 @@ def login_page():
                 '<div class="brand-row"><div class="brand-logo">🛡</div><div>Solare 面板</div></div>'
                 '<div><div class="login-badge">● 私有控制台 · 仅授权账号</div><h2>多账号容器<br>统一管理控制台</h2>'
                 '<p>按账号分卡展示资源配额与容器用量，支持 Web 终端、文件浏览与动态码两步验证。</p></div>'
-                '<div class="hero-feats"><div><i>👤</i>三个 Solare 账号 · 一屏总览</div><div><i>🖥️</i>Web 终端 · 下拉切换目标容器</div><div><i>🔐</i>Authenticator 动态码保护</div></div>'
+                '<div class="hero-feats"><div><i>👤</i>多个 Solare 账号 · 一屏总览</div><div><i>🖥️</i>Web 终端 · 下拉切换目标容器</div><div><i>🔐</i>Authenticator 动态码保护</div></div>'
                 '</div>', sanitize=False)
             with ui.element("div").classes("login-form"):
                 ui.html('<h3>欢迎登录</h3><div class="login-sub">输入用户名、密码与 6 位动态验证码</div>', sanitize=False)
@@ -1173,7 +1178,7 @@ def index_page():
                 ovs = [(acc, tools.solare_overview(acc)) for acc in accts]
                 with ui.element("div").classes("panel").style("margin-top:16px"):
                     with ui.element("div").classes("panel-head"):
-                        ui.html('<div class="ttl">Solare 容器电源控制<span>me.solare.cc API 直连 · 账号 kscaiyun / alimjan581 / alimjan580 · 在面板内直接启停 / 重启，无需去官网</span></div>', sanitize=False)
+                        ui.html('<div class="ttl">Solare 容器电源控制<span>me.solare.cc API 直连 · 账号 kscaiyun / alimjan581 / alimjan580 / new · 在面板内直接启停 / 重启，无需去官网</span></div>', sanitize=False)
                         with ui.element("div").classes("flex items-center gap-2"):
                             async def sp_refresh():
                                 def _all():

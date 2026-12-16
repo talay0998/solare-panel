@@ -1195,6 +1195,8 @@ SOLARE_ACCOUNTS = {
                    "note": "alimjan581 · opencode 容器"},
     "alimjan580": {"login": "talayweb@qq.com", "password": os.environ.get("SOLARE_PASSWORD", ""),
                    "note": "alimjan580 · deepseek-harness（dsh）容器"},
+    "new": {"login": "a16699944436@hotmail.com", "password": os.environ.get("SOLARE_PASSWORD", ""),
+            "note": "新号 · solar-talay（Python）容器 · 164.152.123.70:26873"},
 }
 _SOLARE_SESS = {}
 
