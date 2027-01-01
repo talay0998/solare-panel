@@ -1,8 +1,11 @@
 __pycache__/
 *.pyc
-.env
-.env.*
-!.env.example
-*.log
+*.bak-*
 .panel/
-node_modules/
+config.json
+*.key
+*.pem
+.env
+targets.json
+solare_accounts.json
+platforms.json
